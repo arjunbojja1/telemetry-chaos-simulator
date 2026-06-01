@@ -63,7 +63,7 @@ def test_nullable_fields_accept_none():
     ))
     assert p.latency_ms is None
 
-def test_all_17_fields_present_in_dict():
+def test_all_19_fields_present_in_dict():
     p = LogPacket(**make_valid_packet())
     d = p.model_dump()
     expected = {
