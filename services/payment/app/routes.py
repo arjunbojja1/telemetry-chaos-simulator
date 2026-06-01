@@ -44,7 +44,7 @@ async def charge(body: ChargeRequest, request: Request):
             timestamp_epoch=time.time(), level="WARNING",
             event_type="fault_applied", http_method="POST", http_path="/charge",
             fault_type="schema_corruption",
-            fault_detail={"corrupt_fields": fault["corrupt_fields"]},
+            fault_detail={"corrupt_fields": fault.get("corrupt_fields", [])},
             payload_hash=payload_hash, metadata={}
         )))
 

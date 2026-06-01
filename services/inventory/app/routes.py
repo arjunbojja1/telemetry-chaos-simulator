@@ -3,6 +3,7 @@ import uuid
 import time
 import hashlib
 import asyncio
+from fastapi.responses import JSONResponse
 from datetime import datetime, timezone
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
@@ -96,4 +97,4 @@ async def reserve_item(body: ReserveRequest, request: Request):
             downstream_url=f"{PAYMENT_URL}/charge",
             error_message=str(e), payload_hash=payload_hash, metadata={}
         )))
-        return {"error": str(e)}, 503
+        return JSONResponse(content={"error": str(e)}, status_code=503)
