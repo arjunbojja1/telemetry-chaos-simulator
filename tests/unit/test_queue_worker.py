@@ -1,6 +1,22 @@
 import sys, os
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../services"))
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../services/telemetry"))
+
+_SERVICES_PATH = os.path.join(os.path.dirname(__file__), "../../services")
+_TELEMETRY_PATH = os.path.join(os.path.dirname(__file__), "../../services/telemetry")
+
+def _use_telemetry_app():
+    for _k in list(sys.modules.keys()):
+        if _k == "app" or _k.startswith("app."):
+            del sys.modules[_k]
+    for p in [_SERVICES_PATH, _TELEMETRY_PATH]:
+        if p in sys.path:
+            sys.path.remove(p)
+        sys.path.insert(0, p)
+
+if _SERVICES_PATH not in sys.path:
+    sys.path.insert(0, _SERVICES_PATH)
+if _TELEMETRY_PATH not in sys.path:
+    sys.path.insert(0, _TELEMETRY_PATH)
+
 import asyncio, uuid, time, pytest, json
 from unittest.mock import AsyncMock, patch
 from shared.log_schema import LogPacket
@@ -17,6 +33,7 @@ def make_packet(cid, service="order", trace_hop=1, level="INFO", latency_ms=None
 
 @pytest.mark.asyncio
 async def test_packet_is_stored_in_correlation_store():
+    _use_telemetry_app()
     from app import correlation_store, queue_worker, broadcaster
     correlation_store.STORE.clear()
     q = asyncio.Queue()
@@ -37,6 +54,7 @@ async def test_packet_is_stored_in_correlation_store():
 
 @pytest.mark.asyncio
 async def test_broadcast_called_on_packet():
+    _use_telemetry_app()
     from app import correlation_store, queue_worker
     correlation_store.STORE.clear()
     cid = "test-cid-worker-2"

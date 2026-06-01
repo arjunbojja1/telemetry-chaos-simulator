@@ -1,19 +1,32 @@
 import sys, os
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../services/order"))
+_ORDER_PATH = os.path.join(os.path.dirname(__file__), "../../services/order")
+
+def _use_order_app():
+    for _k in list(sys.modules.keys()):
+        if _k == "app" or _k.startswith("app."):
+            del sys.modules[_k]
+    if _ORDER_PATH not in sys.path:
+        sys.path.insert(0, _ORDER_PATH)
+    else:
+        sys.path.remove(_ORDER_PATH)
+        sys.path.insert(0, _ORDER_PATH)
+
 import pytest
 from fastapi.testclient import TestClient
 
 def get_app():
+    _use_order_app()
     import importlib
     import app.chaos_state as cs
     importlib.reload(cs)
     from fastapi import FastAPI
     from app.chaos_router import router
-    app = FastAPI()
-    app.include_router(router)
-    return app
+    fapp = FastAPI()
+    fapp.include_router(router)
+    return fapp
 
 def test_default_state_is_disabled():
+    _use_order_app()
     import importlib
     import app.chaos_state as cs
     importlib.reload(cs)
