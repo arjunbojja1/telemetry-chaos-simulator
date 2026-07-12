@@ -7,6 +7,20 @@ A full-stack chaos engineering platform that injects real faults into a live mic
 ![React](https://img.shields.io/badge/React-18-61DAFB)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
+## Dashboard
+
+### Healthy traffic
+
+The dashboard reconstructs correlated request paths while the built-in load generator sends 10 RPS through the order, inventory, and payment services.
+
+![Telemetry dashboard processing healthy traffic](docs/assets/dashboard-overview.png)
+
+### Fault detection
+
+An active latency scenario produces warning telemetry, highlights affected incidents, and reports per-request MTTD as anomalies are detected.
+
+![Latency spike incidents with anomaly badges and MTTD](docs/assets/incident-detection.png)
+
 ## What This Demonstrates
 
 - End-to-end correlation IDs across a three-service synchronous request chain
@@ -65,10 +79,10 @@ Every `POST /orders` travels `order → inventory → payment`. Each hop emits s
 
 ## Tech Stack
 
-**Backend:** Python 3.12, FastAPI 0.111, uvicorn, httpx, Pydantic v2, asyncio  
-**Frontend:** React 18, Vite, Tailwind CSS, axios
-**Infrastructure:** Docker Compose, nginx  
-**Testing:** pytest, pytest-asyncio, httpx
+- **Backend:** Python 3.12, FastAPI 0.111, uvicorn, httpx, Pydantic v2, asyncio
+- **Frontend:** React 18, Vite, Tailwind CSS, axios
+- **Infrastructure:** Docker Compose, nginx
+- **Testing:** pytest, pytest-asyncio, Vitest, httpx
 
 ---
 

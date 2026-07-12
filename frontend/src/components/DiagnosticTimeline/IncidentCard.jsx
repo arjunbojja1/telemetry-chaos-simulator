@@ -9,13 +9,14 @@ export default function IncidentCard({ incident }) {
   const [expanded, setExpanded] = useState(false);
   const { correlation_id, packets, anomalies, mttd_ms } = incident;
   const hasAnomaly = anomalies.length > 0;
+  const hasFault = packets.some((packet) => packet.event_type === "fault_applied");
   const sortedPackets = [...packets].sort((a, b) => a.timestamp_epoch - b.timestamp_epoch);
 
   return (
     <div className={`border rounded-lg p-3 mb-2 text-xs ${hasAnomaly ? "border-red-800 bg-red-950/20" : "border-gray-800 bg-gray-900"}`}>
       <div className="flex items-center justify-between mb-1">
         <span className="text-gray-500 font-mono">{correlation_id.slice(0, 8)}…</span>
-        <MTTDDisplay mttd_ms={mttd_ms} />
+        {hasFault && <MTTDDisplay mttd_ms={mttd_ms} />}
       </div>
       <div className="flex gap-1 items-center mb-2">
         {["order", "inventory", "payment"].map((svc, i) => {
