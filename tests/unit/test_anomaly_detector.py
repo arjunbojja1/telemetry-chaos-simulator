@@ -46,6 +46,15 @@ def test_cascade_gap_over_500ms_no_fire():
     rule_names = [a.rule_name for a in anomalies]
     assert "CASCADE_FAILURE_PROPAGATION" not in rule_names
 
+def test_cascade_negative_gap_no_fire():
+    packets = [
+        make_packet("order", 1, level="ERROR", offset_secs=0.2),
+        make_packet("inventory", 2, level="ERROR", offset_secs=0),
+    ]
+    anomalies = evaluate("test-cid-001", packets)
+    rule_names = [a.rule_name for a in anomalies]
+    assert "CASCADE_FAILURE_PROPAGATION" not in rule_names
+
 def test_latency_spike_above_2000ms_fires():
     packets = [make_packet("order", 1, latency_ms=2500)]
     anomalies = evaluate("test-cid-001", packets)
@@ -84,6 +93,15 @@ def test_schema_corruption_two_packets_fires():
     packets = [
         make_packet("order", 1, fault_type="schema_corruption"),
         make_packet("inventory", 2, fault_type="schema_corruption"),
+    ]
+    anomalies = evaluate("test-cid-001", packets)
+    rule_names = [a.rule_name for a in anomalies]
+    assert "SCHEMA_CORRUPTION_TRAIL" in rule_names
+
+def test_schema_corruption_followed_by_error_fires():
+    packets = [
+        make_packet("order", 1, fault_type="schema_corruption", offset_secs=0),
+        make_packet("order", 1, level="ERROR", offset_secs=0.1),
     ]
     anomalies = evaluate("test-cid-001", packets)
     rule_names = [a.rule_name for a in anomalies]

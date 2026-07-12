@@ -1,6 +1,6 @@
 import axios from "axios";
 
-const CHAOS_URL = process.env.REACT_APP_CHAOS_API_URL || "http://localhost:8004";
+const CHAOS_URL = import.meta.env.VITE_CHAOS_API_URL || "http://localhost:8004";
 const api = axios.create({ baseURL: CHAOS_URL });
 
 export const chaosApi = {

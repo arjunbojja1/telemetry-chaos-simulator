@@ -2,6 +2,20 @@
 
 A full-stack chaos engineering platform that injects real faults into a live microservice chain and streams telemetry to a React dashboard in real time. Built to demonstrate distributed systems observability, fault injection patterns, and anomaly detection.
 
+[![CI](https://github.com/arjunbojja1/telemetry-chaos-simulator/actions/workflows/ci.yml/badge.svg)](https://github.com/arjunbojja1/telemetry-chaos-simulator/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/Python-3.12-3776AB)
+![React](https://img.shields.io/badge/React-18-61DAFB)
+![License](https://img.shields.io/badge/license-MIT-green)
+
+## What This Demonstrates
+
+- End-to-end correlation IDs across a three-service synchronous request chain
+- Runtime fault injection with bounded inputs, automatic expiry, and safe control-plane bypass
+- Backpressure-aware asynchronous telemetry ingestion using `asyncio.Queue`
+- Stateful anomaly detection for cascades, latency spikes, schema corruption, and sustained error rates
+- Live incident reconstruction and MTTD reporting over WebSockets
+- Containerized integration testing and separate backend/frontend CI gates
+
 ---
 
 ## Architecture
@@ -45,14 +59,14 @@ Frontend (React)  ──POST /scenarios──►  Chaos Orchestrator (8004)
 
 ### Request Chain
 
-Every `POST /orders` travels `order → inventory → payment`. Each hop emits structured `LogPacket` telemetry to the telemetry engine, which runs anomaly detection rules and pushes results to all connected WebSocket clients within milliseconds.
+Every `POST /orders` travels `order → inventory → payment`. Each hop emits structured `LogPacket` telemetry to the telemetry engine, which runs anomaly detection rules and pushes results to connected WebSocket clients.
 
 ---
 
 ## Tech Stack
 
 **Backend:** Python 3.12, FastAPI 0.111, uvicorn, httpx, Pydantic v2, asyncio  
-**Frontend:** React 18, Tailwind CSS, recharts, axios  
+**Frontend:** React 18, Vite, Tailwind CSS, axios
 **Infrastructure:** Docker Compose, nginx  
 **Testing:** pytest, pytest-asyncio, httpx
 
@@ -69,15 +83,12 @@ Every `POST /orders` travels `order → inventory → payment`. Each hop emits s
 ## Running the Project
 
 ```bash
-git clone <repo-url>
+git clone https://github.com/arjunbojja1/telemetry-chaos-simulator.git
 cd telemetry-chaos-simulator
 make up
 ```
 
-`make up` does three things in sequence:
-1. **`make prepare`** — copies `services/shared/` into each service's build context
-2. **`docker compose build`** — builds all 6 container images
-3. **`docker compose up`** — starts all containers and waits for health checks
+`make up` builds all six images from a shared repository context, starts the stack, and honors service health-check dependencies.
 
 The first build takes ~3–5 minutes (downloading base images, installing dependencies). Subsequent runs use Docker layer cache and start in seconds.
 
@@ -90,7 +101,7 @@ The first build takes ~3–5 minutes (downloading base images, installing depend
 ### Inject a fault
 
 1. In **Chaos Control Center** (top-left), pick a target service and fault type
-2. Click **Inject Fault →** — this creates a scenario in the chaos orchestrator, which pushes the fault config to the target service every second
+2. Choose an automatic clear duration and click **Inject Fault →**. The orchestrator pushes the config every second and clears it when the scenario expires.
 3. Click **Start Load** to generate traffic (default 10 RPS)
 
 ### Fault types
@@ -121,7 +132,7 @@ The telemetry engine evaluates four rules on every ingested packet:
 |---|---|---|
 | `CASCADE_FAILURE_PROPAGATION` | Two consecutive hops both error within 500ms | critical |
 | `LATENCY_SPIKE_DETECTED` | Any single hop latency > 2000ms, or total chain span > 3000ms | high / critical |
-| `SCHEMA_CORRUPTION_TRAIL` | Schema corruption fault observed on 2+ hops in the same trace | high |
+| `SCHEMA_CORRUPTION_TRAIL` | Corruption propagates to multiple hops or produces a downstream error | high |
 | `SUSTAINED_ERROR_RATE` | Error rate > 30% on any service over the last 60s (evaluated every 10 packets) | medium / high |
 
 MTTD is measured from the timestamp of the first `fault_applied` log packet to the timestamp of the first anomaly detection for that correlation ID.
@@ -165,21 +176,21 @@ class LogPacket(BaseModel):
 |---|---|---|
 | `POST` | `/orders` | Submit an order `{"item_id": str, "quantity": int}` |
 | `GET` | `/health` | Health check |
-| `GET/POST` | `/admin/chaos` | Read or set active fault config |
+| `GET/POST` | `/admin/chaos` | Read or set active fault config; requires `X-Chaos-Token` |
 
 ### Inventory Service (8002)
 | Method | Path | Description |
 |---|---|---|
 | `POST` | `/reserve` | Reserve stock (called by order service) |
 | `GET` | `/health` | Health check |
-| `GET/POST` | `/admin/chaos` | Read or set active fault config |
+| `GET/POST` | `/admin/chaos` | Read or set active fault config; requires `X-Chaos-Token` |
 
 ### Payment Service (8003)
 | Method | Path | Description |
 |---|---|---|
 | `POST` | `/charge` | Process payment (called by inventory service) |
 | `GET` | `/health` | Health check |
-| `GET/POST` | `/admin/chaos` | Read or set active fault config |
+| `GET/POST` | `/admin/chaos` | Read or set active fault config; requires `X-Chaos-Token` |
 
 ### Chaos Orchestrator (8004)
 | Method | Path | Description |
@@ -210,7 +221,7 @@ pip install fastapi httpx starlette pydantic pytest pytest-asyncio
 pytest tests/unit/ -v
 ```
 
-29 tests covering: LogPacket schema validation, CorrelationMiddleware, chaos state CRUD, anomaly detection rules (cascade, latency, corruption), MTTD tracker, and queue worker pipeline.
+48 tests covering: schema validation, correlation and chaos middleware, protected control-plane access, scenario safety constraints, anomaly rules, MTTD tracking, queue processing, state bounds, and anomaly deduplication. CI requires at least 70% backend coverage; the current suite measures 77%.
 
 ### Integration tests (requires running stack)
 
@@ -219,7 +230,56 @@ make up   # in one terminal
 pytest tests/integration/ -v
 ```
 
-7 tests covering: full order→inventory→payment chain, correlation ID propagation, latency spike injection, network drop injection, and telemetry ingestion.
+8 tests covering: the full order→inventory→payment chain, correlation propagation, latency and network faults, downstream status propagation, and telemetry ingestion.
+
+### Frontend tests
+
+```bash
+cd frontend
+npm test
+```
+
+GitHub Actions runs backend tests with coverage, frontend tests and production build, then the full Docker integration suite.
+
+---
+
+## Benchmarking
+
+With the stack running, collect reproducible throughput and latency measurements:
+
+```bash
+python scripts/benchmark.py --requests 500 --concurrency 25
+```
+
+The script reports throughput, HTTP status counts, and mean/p50/p95/p99 latency.
+
+### Reference local run
+
+Measured on July 12, 2026 using five local single-worker uvicorn processes:
+
+| Workload | Throughput | Mean | p95 | p99 | Errors |
+|---|---:|---:|---:|---:|---:|
+| 200 requests, concurrency 20 | 189.72 RPS | 100.53 ms | 153.80 ms | 196.15 ms | 0 |
+
+For a controlled 2100 ms latency injection, the telemetry engine reported `LATENCY_SPIKE_DETECTED` with **2113.53 ms MTTD**:
+
+```bash
+python scripts/measure_mttd.py
+```
+
+These are development-machine reference measurements, not production capacity claims.
+
+---
+
+## Safety and Operational Boundaries
+
+- One active scenario is allowed per target service to prevent competing fault configurations.
+- Scenarios expire automatically after 5–3600 seconds.
+- Health and chaos administration endpoints bypass data-plane faults, so injected network drops cannot lock out cleanup.
+- Internal chaos administration endpoints require a shared `X-Chaos-Token`.
+- Load generation is constrained to 1–100 RPS.
+- Telemetry queues, global packet history, and per-correlation packet history are bounded.
+- Service state is intentionally in-memory; restarting a container resets scenarios and telemetry history.
 
 ---
 
@@ -236,7 +296,9 @@ make down
 ```
 telemetry-chaos-simulator/
 ├── Makefile
+├── .github/workflows/ci.yml
 ├── docker-compose.yml
+├── scripts/benchmark.py
 ├── services/
 │   ├── shared/               # Shared Pydantic schema + correlation middleware
 │   │   ├── log_schema.py
@@ -247,14 +309,14 @@ telemetry-chaos-simulator/
 │   ├── chaos_orchestrator/app/  # Scenario store + 1s push engine + load gen
 │   └── telemetry/app/        # asyncio.Queue + anomaly detector + WS broadcaster
 ├── frontend/src/
-│   ├── context/TelemetryContext.js   # WebSocket state + incident map + service stats
+│   ├── context/TelemetryContext.jsx  # WebSocket state + incident map + service stats
 │   ├── components/
 │   │   ├── ChaosControlCenter/       # Fault injection UI
 │   │   ├── DiagnosticTimeline/       # Per-trace incident cards with anomaly badges
-│   │   ├── ServiceHealthGrid.js      # Error rate + latency per service
-│   │   └── LogStream.js              # Live event feed
+│   │   ├── ServiceHealthGrid.jsx     # Error rate + latency per service
+│   │   └── LogStream.jsx             # Live event feed
 │   └── utils/correlationMapper.js    # Groups WS messages by correlation_id
 └── tests/
-    ├── unit/                 # 29 unit tests (no Docker)
-    └── integration/          # 7 integration tests (requires stack)
+    ├── unit/                 # 48 unit tests (no Docker)
+    └── integration/          # 8 integration tests (requires stack)
 ```

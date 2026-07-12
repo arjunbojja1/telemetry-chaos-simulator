@@ -4,7 +4,8 @@ import httpx
 from fastapi import FastAPI
 from .chaos_router import router as chaos_router
 from .routes import router as order_router
-from .middleware import ChaosMiddleware
+from . import chaos_state
+from shared.chaos_middleware import ChaosMiddleware
 from shared.correlation import CorrelationMiddleware
 
 _http_client: httpx.AsyncClient = None
@@ -18,7 +19,13 @@ async def lifespan(app: FastAPI):
     await _http_client.aclose()
 
 app = FastAPI(lifespan=lifespan)
-app.add_middleware(ChaosMiddleware)
+app.add_middleware(
+    ChaosMiddleware,
+    service="order",
+    trace_hop=1,
+    fault_state=chaos_state,
+    telemetry_url=os.getenv("TELEMETRY_URL", "http://localhost:8005"),
+)
 app.add_middleware(CorrelationMiddleware)
 app.include_router(chaos_router)
 app.include_router(order_router)

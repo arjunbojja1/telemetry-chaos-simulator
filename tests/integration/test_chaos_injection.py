@@ -43,3 +43,25 @@ async def test_network_drop_returns_503():
         assert resp.status_code == 503
 
         await client.delete(f"http://localhost:8004/scenarios/{scenario_id}")
+
+@pytest.mark.asyncio
+async def test_downstream_network_drop_status_propagates_to_order():
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        scenario_id = str(uuid.uuid4())
+        created = await client.post("http://localhost:8004/scenarios", json={
+            "scenario_id": scenario_id,
+            "target_service": "payment",
+            "fault_type": "network_drop",
+            "enabled": True,
+            "drop_probability": 1.0,
+        })
+        assert created.status_code == 201
+        await __import__("asyncio").sleep(1.5)
+
+        resp = await client.post(
+            "http://localhost:8001/orders",
+            json={"item_id": "downstream-drop-test", "quantity": 1},
+        )
+        assert resp.status_code == 503
+
+        await client.delete(f"http://localhost:8004/scenarios/{scenario_id}")

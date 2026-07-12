@@ -6,6 +6,35 @@ from . import correlation_store, broadcaster, mttd_tracker
 from .anomaly_detector import evaluate, evaluate_global
 
 GLOBAL_EVAL_COUNTER = 0
+ANOMALY_DEDUPE_TTL_SECONDS = 60.0
+EMITTED_ANOMALIES: dict[str, dict[str, float]] = {}
+
+
+def _deduplicate(anomalies):
+    now = time.time()
+    cutoff = now - ANOMALY_DEDUPE_TTL_SECONDS
+    for scope, keys in list(EMITTED_ANOMALIES.items()):
+        active = {key: emitted_at for key, emitted_at in keys.items() if emitted_at > cutoff}
+        if active:
+            EMITTED_ANOMALIES[scope] = active
+        else:
+            EMITTED_ANOMALIES.pop(scope, None)
+
+    unique = []
+    for anomaly in anomalies:
+        scope = anomaly.correlation_id
+        detail_scope = anomaly.detail.get("service", "")
+        key = f"{anomaly.rule_name}:{detail_scope}"
+        emitted = EMITTED_ANOMALIES.setdefault(scope, {})
+        if emitted.get(key, 0) > cutoff:
+            continue
+        emitted[key] = now
+        unique.append(anomaly)
+
+    while len(EMITTED_ANOMALIES) > correlation_store.MAX_CORRELATIONS:
+        oldest_scope = next(iter(EMITTED_ANOMALIES))
+        EMITTED_ANOMALIES.pop(oldest_scope)
+    return unique
 
 async def process_packet(packet: LogPacket) -> None:
     global GLOBAL_EVAL_COUNTER
@@ -20,6 +49,7 @@ async def process_packet(packet: LogPacket) -> None:
     if GLOBAL_EVAL_COUNTER % 10 == 0:
         global_anomalies = evaluate_global(correlation_store.ALL_PACKETS)
         anomalies.extend(global_anomalies)
+    anomalies = _deduplicate(anomalies)
 
     for anomaly in anomalies:
         if anomaly.correlation_id != "global":

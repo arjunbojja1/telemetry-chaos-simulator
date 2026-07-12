@@ -13,6 +13,7 @@ def _use_order_app():
 
 import pytest
 from fastapi.testclient import TestClient
+CHAOS_HEADERS = {"X-Chaos-Token": "local-dev-token"}
 
 def get_app():
     _use_order_app()
@@ -35,7 +36,7 @@ def test_default_state_is_disabled():
 
 def test_post_chaos_sets_latency_spike():
     client = TestClient(get_app())
-    resp = client.post("/admin/chaos", json={
+    resp = client.post("/admin/chaos", headers=CHAOS_HEADERS, json={
         "fault_type": "latency_spike",
         "enabled": True,
         "min_delay_ms": 1000,
@@ -48,7 +49,7 @@ def test_post_chaos_sets_latency_spike():
 
 def test_get_chaos_returns_current_state():
     client = TestClient(get_app())
-    client.post("/admin/chaos", json={
+    client.post("/admin/chaos", headers=CHAOS_HEADERS, json={
         "fault_type": "network_drop",
         "enabled": True,
         "min_delay_ms": 0,
@@ -56,21 +57,26 @@ def test_get_chaos_returns_current_state():
         "drop_probability": 1.0,
         "corrupt_fields": []
     })
-    resp = client.get("/admin/chaos")
+    resp = client.get("/admin/chaos", headers=CHAOS_HEADERS)
     assert resp.json()["fault_type"] == "network_drop"
     assert resp.json()["enabled"] is True
 
 def test_disable_clears_fault():
     client = TestClient(get_app())
-    client.post("/admin/chaos", json={
+    client.post("/admin/chaos", headers=CHAOS_HEADERS, json={
         "fault_type": "latency_spike", "enabled": True,
         "min_delay_ms": 500, "max_delay_ms": 500,
         "drop_probability": 0.0, "corrupt_fields": []
     })
-    client.post("/admin/chaos", json={
+    client.post("/admin/chaos", headers=CHAOS_HEADERS, json={
         "fault_type": None, "enabled": False,
         "min_delay_ms": 0, "max_delay_ms": 0,
         "drop_probability": 0.0, "corrupt_fields": []
     })
-    resp = client.get("/admin/chaos")
+    resp = client.get("/admin/chaos", headers=CHAOS_HEADERS)
     assert resp.json()["enabled"] is False
+
+def test_admin_endpoint_rejects_missing_token():
+    client = TestClient(get_app())
+    resp = client.get("/admin/chaos")
+    assert resp.status_code == 403

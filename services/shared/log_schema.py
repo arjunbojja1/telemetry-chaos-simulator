@@ -1,6 +1,6 @@
 from __future__ import annotations
 from typing import Optional, Literal
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 class LogPacket(BaseModel):
     packet_id: str
@@ -24,4 +24,4 @@ class LogPacket(BaseModel):
     fault_detail: Optional[dict] = None
     payload_hash: Optional[str] = None
     error_message: Optional[str] = None
-    metadata: dict = {}
+    metadata: dict = Field(default_factory=dict)

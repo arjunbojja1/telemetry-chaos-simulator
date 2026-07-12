@@ -1,8 +1,10 @@
 import asyncio
+import logging
 import uuid
 import httpx
 from .service_registry import SERVICE_URLS
 
+logger = logging.getLogger(__name__)
 _running = False
 _task: asyncio.Task = None
 
@@ -21,8 +23,8 @@ async def _generate_load(rps: int, client: httpx.AsyncClient) -> None:
                     headers={"X-Correlation-ID": cid},
                     timeout=15.0
                 )
-            except Exception:
-                pass
+            except httpx.HTTPError as exc:
+                logger.warning("Generated request failed: %s", exc)
 
     while _running:
         asyncio.create_task(fire_one())

@@ -3,6 +3,8 @@ import uuid
 import time
 import hashlib
 import asyncio
+import logging
+import httpx
 from fastapi.responses import JSONResponse
 from datetime import datetime, timezone
 from fastapi import APIRouter, Request
@@ -11,6 +13,7 @@ from shared.log_schema import LogPacket
 from . import chaos_state
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 TELEMETRY_URL = os.getenv("TELEMETRY_URL", "http://localhost:8005")
 PAYMENT_URL = os.getenv("PAYMENT_URL", "http://localhost:8003")
 
@@ -25,14 +28,14 @@ async def emit_log(client, packet: LogPacket):
             content=packet.model_dump_json(),
             headers={"Content-Type": "application/json"}
         )
-    except Exception:
-        pass  # fire-and-forget; telemetry failure must not break the service
+    except httpx.HTTPError as exc:
+        logger.warning("Failed to emit telemetry: %s", exc)
 
 @router.post("/reserve")
 async def reserve_item(body: ReserveRequest, request: Request):
     client = request.app.state.http_client
     cid = request.state.correlation_id
-    start = time.time()
+    start = time.time() - getattr(request.state, "injected_latency_ms", 0) / 1000
 
     payload_hash = hashlib.sha256(body.model_dump_json().encode()).hexdigest()
 
@@ -84,8 +87,8 @@ async def reserve_item(body: ReserveRequest, request: Request):
             error_message=resp.text if level == "ERROR" else None,
             payload_hash=payload_hash, metadata={}
         )))
-        return resp.json()
-    except Exception as e:
+        return JSONResponse(content=resp.json(), status_code=resp.status_code)
+    except httpx.HTTPError as e:
         latency = (time.time() - start) * 1000
         asyncio.create_task(emit_log(client, LogPacket(
             packet_id=str(uuid.uuid4()), correlation_id=cid,

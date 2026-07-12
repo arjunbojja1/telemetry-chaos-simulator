@@ -29,5 +29,5 @@ def test_load_start_preflight_is_allowed():
     )
 
     assert response.status_code in (200, 204)
-    assert response.headers.get("access-control-allow-origin") == "*"
+    assert response.headers.get("access-control-allow-origin") == "http://localhost:3000"
     assert "POST" in response.headers.get("access-control-allow-methods", "")

@@ -1,7 +1,7 @@
 from __future__ import annotations
 import uuid, time
 from dataclasses import dataclass, field
-from typing import List, Optional
+from typing import Iterable, List
 from shared.log_schema import LogPacket
 
 @dataclass
@@ -33,7 +33,7 @@ def _make(rule: str, severity: str, cid: str, detail: dict) -> AnomalyEvent:
         detail=detail,
     )
 
-def evaluate(correlation_id: str, packets: List[LogPacket]) -> List[AnomalyEvent]:
+def evaluate(correlation_id: str, packets: Iterable[LogPacket]) -> List[AnomalyEvent]:
     anomalies: List[AnomalyEvent] = []
     sorted_pkts = sorted(packets, key=lambda p: p.timestamp_epoch)
 
@@ -47,7 +47,7 @@ def evaluate(correlation_id: str, packets: List[LogPacket]) -> List[AnomalyEvent
         a, b = error_pkts[i], error_pkts[i + 1]
         if b.trace_hop == a.trace_hop + 1:
             gap_ms = (b.timestamp_epoch - a.timestamp_epoch) * 1000
-            if gap_ms <= 500:
+            if 0 <= gap_ms <= 500:
                 anomalies.append(_make(
                     "CASCADE_FAILURE_PROPAGATION", "critical", correlation_id,
                     {"error_hops": [a.trace_hop, b.trace_hop], "gap_ms": round(gap_ms, 1)}
@@ -74,16 +74,25 @@ def evaluate(correlation_id: str, packets: List[LogPacket]) -> List[AnomalyEvent
 
     # Rule 3: SCHEMA_CORRUPTION_TRAIL
     corrupted = [p for p in sorted_pkts if p.fault_type == "schema_corruption"]
-    if len(corrupted) >= 2:
+    downstream_errors = [
+        p for p in sorted_pkts
+        if p.level == "ERROR"
+        and corrupted
+        and p.timestamp_epoch >= corrupted[0].timestamp_epoch
+    ]
+    if len(corrupted) >= 2 or (corrupted and downstream_errors):
         anomalies.append(_make(
             "SCHEMA_CORRUPTION_TRAIL", "high", correlation_id,
-            {"corrupted_hops": [p.trace_hop for p in corrupted]}
+            {
+                "corrupted_hops": [p.trace_hop for p in corrupted],
+                "error_hops": [p.trace_hop for p in downstream_errors],
+            }
         ))
 
     return anomalies
 
 # Rule 4: SUSTAINED_ERROR_RATE — evaluated globally by queue_worker
-def evaluate_global(all_packets: List[LogPacket], window_seconds: float = 60.0) -> List[AnomalyEvent]:
+def evaluate_global(all_packets: Iterable[LogPacket], window_seconds: float = 60.0) -> List[AnomalyEvent]:
     anomalies = []
     cutoff = time.time() - window_seconds
     recent = [p for p in all_packets if p.timestamp_epoch >= cutoff]

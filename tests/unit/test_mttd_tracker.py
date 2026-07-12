@@ -23,3 +23,10 @@ def test_mttd_not_overwritten_on_second_detection():
 
 def test_unknown_cid_returns_none():
     assert get_mttd("nonexistent") is None
+
+def test_store_evicts_oldest_record(monkeypatch):
+    monkeypatch.setitem(record_fault_start.__globals__, "MAX_MTTD_RECORDS", 2)
+    record_fault_start("oldest", fault_epoch=1000.0)
+    record_fault_start("middle", fault_epoch=1001.0)
+    record_fault_start("newest", fault_epoch=1002.0)
+    assert list(_store) == ["middle", "newest"]

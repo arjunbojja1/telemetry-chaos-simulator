@@ -1,6 +1,6 @@
 import asyncio
 from typing import Set
-from fastapi import WebSocket
+from fastapi import WebSocket, WebSocketDisconnect
 
 _connections: Set[WebSocket] = set()
 
@@ -15,7 +15,7 @@ async def broadcast(message: str) -> None:
     for ws in list(_connections):
         try:
             await asyncio.wait_for(ws.send_text(message), timeout=1.0)
-        except Exception:
+        except (asyncio.TimeoutError, RuntimeError, WebSocketDisconnect):
             dead.add(ws)
     for ws in dead:
         _connections.discard(ws)

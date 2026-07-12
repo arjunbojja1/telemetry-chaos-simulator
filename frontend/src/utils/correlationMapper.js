@@ -23,7 +23,10 @@ export function correlationMapper(messages) {
     incident.last_seen = Math.max(incident.last_seen, pkt.timestamp_epoch);
 
     if (msg.anomalies && msg.anomalies.length > 0) {
-      incident.anomalies.push(...msg.anomalies);
+      const knownIds = new Set(incident.anomalies.map((a) => a.anomaly_id));
+      incident.anomalies.push(
+        ...msg.anomalies.filter((a) => !knownIds.has(a.anomaly_id))
+      );
     }
 
     if (msg.mttd_ms !== null && msg.mttd_ms !== undefined && incident.mttd_ms === null) {

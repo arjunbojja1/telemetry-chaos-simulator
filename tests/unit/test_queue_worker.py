@@ -68,3 +68,42 @@ async def test_broadcast_called_on_packet():
         msg = json.loads(call_arg)
         assert msg["type"] == "log_packet"
         assert msg["packet"]["correlation_id"] == cid
+
+@pytest.mark.asyncio
+async def test_repeated_anomaly_is_broadcast_once():
+    _use_telemetry_app()
+    from app import correlation_store, queue_worker
+    correlation_store.STORE.clear()
+    correlation_store.ALL_PACKETS.clear()
+    queue_worker.EMITTED_ANOMALIES.clear()
+    cid = "test-cid-worker-dedupe"
+
+    with patch("app.queue_worker.broadcaster") as mock_bc:
+        mock_bc.broadcast = AsyncMock()
+        await queue_worker.process_packet(make_packet(cid, latency_ms=2500))
+        await queue_worker.process_packet(make_packet(cid, latency_ms=2600))
+
+        first = json.loads(mock_bc.broadcast.call_args_list[0][0][0])
+        second = json.loads(mock_bc.broadcast.call_args_list[1][0][0])
+        assert len(first["anomalies"]) == 1
+        assert second["anomalies"] == []
+
+def test_anomaly_can_be_emitted_after_dedupe_window(monkeypatch):
+    _use_telemetry_app()
+    from app import queue_worker
+    from app.anomaly_detector import AnomalyEvent
+
+    queue_worker.EMITTED_ANOMALIES.clear()
+    anomaly = AnomalyEvent(
+        anomaly_id="anomaly-id",
+        rule_name="SUSTAINED_ERROR_RATE",
+        severity="high",
+        correlation_id="global",
+        detected_at_epoch=100,
+        detail={"service": "order"},
+    )
+    times = iter([100.0, 161.0])
+    monkeypatch.setattr(queue_worker.time, "time", lambda: next(times))
+
+    assert queue_worker._deduplicate([anomaly]) == [anomaly]
+    assert queue_worker._deduplicate([anomaly]) == [anomaly]
